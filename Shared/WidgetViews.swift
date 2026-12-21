@@ -14,7 +14,8 @@ struct WidgetModel {
         upcoming = (snap?.deadlines ?? []).upcoming(at: now)
         // The widget's own choice, then the countdown pinned in the app, then the nearest.
         lead = upcoming.first { $0.id == chosen } ?? upcoming.first { $0.id == snap?.pinnedID } ?? upcoming.first
-        lecture = snap?.lectures.map { ($0.subject, $0.nextOccurrence(from: now)) }.min { $0.1 < $1.1 }
+        let next = (snap?.lectures ?? []).min { $0.nextOccurrence(from: now) < $1.nextOccurrence(from: now) }
+        lecture = next.map { (subject: $0.subject, date: $0.nextOccurrence(from: now)) }
     }
 }
 
@@ -99,7 +100,11 @@ struct LargeWidget: View {
                        Fit(rows: 3, lecture: false, gap: 5), Fit(rows: 2, lecture: false, gap: 4)]
     var body: some View {
         ViewThatFits(in: .vertical) {
-            ForEach(Self.fits, id: \.self) { LargeLayout(m: m, p: p, fit: $0) }
+            LargeLayout(m: m, p: p, fit: Self.fits[0])
+            LargeLayout(m: m, p: p, fit: Self.fits[1])
+            LargeLayout(m: m, p: p, fit: Self.fits[2])
+            LargeLayout(m: m, p: p, fit: Self.fits[3])
+            LargeLayout(m: m, p: p, fit: Self.fits[4])
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

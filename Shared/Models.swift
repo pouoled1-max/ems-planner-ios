@@ -202,14 +202,28 @@ enum Letter: String, Codable, CaseIterable {
     case aPlus = "A+", a = "A", bPlus = "B+", b = "B", cPlus = "C+", c = "C", dPlus = "D+", d = "D", f = "F"
     var points: Double {
         switch self {
-        case .aPlus: 5; case .a: 4.75; case .bPlus: 4.5; case .b: 4; case .cPlus: 3.5
-        case .c: 3; case .dPlus: 2.5; case .d: 2; case .f: 1
+        case .aPlus: return 5
+        case .a: return 4.75
+        case .bPlus: return 4.5
+        case .b: return 4
+        case .cPlus: return 3.5
+        case .c: return 3
+        case .dPlus: return 2.5
+        case .d: return 2
+        case .f: return 1
         }
     }
     var minPercent: Double {
         switch self {
-        case .aPlus: 95; case .a: 90; case .bPlus: 85; case .b: 80; case .cPlus: 75
-        case .c: 70; case .dPlus: 65; case .d: 60; case .f: 0
+        case .aPlus: return 95
+        case .a: return 90
+        case .bPlus: return 85
+        case .b: return 80
+        case .cPlus: return 75
+        case .c: return 70
+        case .dPlus: return 65
+        case .d: return 60
+        case .f: return 0
         }
     }
     static func from(percent: Double) -> Letter { allCases.first { percent >= $0.minPercent } ?? .f }

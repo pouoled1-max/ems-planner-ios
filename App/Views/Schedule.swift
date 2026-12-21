@@ -3,9 +3,10 @@ import SwiftUI
 struct ScheduleView: View {
     @EnvironmentObject var store: Store
     @StateObject private var sync = CalendarSync()
-    @State var page = 0
+    @State private var page: Int
     @State private var editing: Lecture?
     @State private var adding = false
+    init(page: Int = 0) { _page = State(initialValue: page) }
 
     var body: some View {
         NavigationStack {
