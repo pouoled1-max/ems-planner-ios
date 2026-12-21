@@ -1,0 +1,19 @@
+name: v1 audit
+on:
+  push:
+    branches: [v2]
+jobs:
+  audit:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -q archive/ems-planner-ios-v1-source.zip -d v1
+          swiftc v1/ems-planner-ios/Shared/*.swift tools/v1audit/main.swift -o audit && ./audit
+          xcodebuild -version; xcrun simctl list devices available | head -40
+          brew install xcodegen >/dev/null
+          cd v1/ems-planner-ios && xcodegen generate >/dev/null
+          xcodebuild -project EMSPlanner.xcodeproj -scheme EMSPlanner -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build >b.log 2>&1 || tail -20 b.log
+          A=build/Build/Products/Release-iphoneos/EMSPlanner.app
+          echo "AUDIT app entitlements in v1 IPA:"; codesign -d --entitlements - $A 2>&1 || true
+          echo "AUDIT widget entitlements in v1 IPA:"; codesign -d --entitlements - $A/PlugIns/*.appex 2>&1 || true
