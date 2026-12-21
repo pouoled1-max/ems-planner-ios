@@ -2,7 +2,12 @@
 set -uo pipefail
 publish() { ( cd out && rm -rf .git && git init -q -b "$BRANCH" && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Preview $GITHUB_SHA $1" && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH" ) >/dev/null 2>&1; }
 T0=$(date +%s); t() { echo "[$(( $(date +%s) - T0 ))s] $1"; }
-brew install xcodegen ldid >/dev/null 2>&1
+if [ "$(uname -m)" = x86_64 ]; then
+  mkdir -p "$HOME/t" && curl -sL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o "$HOME/t/x.zip" && unzip -q "$HOME/t/x.zip" -d "$HOME/t"
+  curl -sL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64 -o "$HOME/t/xcodegen/bin/ldid"; chmod +x "$HOME/t/xcodegen/bin/ldid"
+  export PATH="$HOME/t/xcodegen/bin:$PATH"
+else brew install xcodegen ldid >/dev/null 2>&1; fi
+which xcodegen ldid
 xcodebuild -version
 # --- v1 audit: what the old app really does
 unzip -q archive/ems-planner-ios-v1-source.zip -d v1
@@ -29,7 +34,7 @@ echo "SIM BUILD EXIT $?"; grep "error:" simbuild.log | sed "s#$PWD/##g" | sort -
 xcrun simctl bootstatus "$SIM" -b >/dev/null; t booted
 xcodebuild test-without-building -project EMSPlanner.xcodeproj -scheme EMSPlanner -destination "id=$SIM" -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO > test.log 2>&1
 echo "TEST EXIT $?"; t tests
-grep -E "error:|warning: .*(unused|never|deprecated)|WIDGETFIT|Executed|\*\* TEST|failed" test.log | sed "s#$PWD/##g" | sort -u | head -90; publish tests
+grep -E "error:|warning: .*(unused|never|deprecated)|WIDGETFIT|Executed|\*\* TEST|failed" test.log | sed "s#$PWD/##g" | sort -u > t.txt; head -45 t.txt; publish tests
 APP=simbuild/Build/Products/Debug-iphonesimulator/EMSPlanner.app
 [ -d "$APP" ] || exit 1
 xcrun simctl bootstatus "$SIM" -b >/dev/null

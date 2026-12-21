@@ -250,7 +250,9 @@ final class PlannerTests: XCTestCase {
                     let date = Cal.date(2027, 1, day, 8)
                     let m = WidgetModel(WidgetSnapshot(Demo.data(now: date), now: date), chosen: nil, now: date)
                     let fit = LargeWidget.fits.first { f in
-                        let v = LargeLayout(m: m, p: .dark, fit: f).environment(\.layoutDirection, .leftToRight).dynamicTypeSize(type)
+                        // fixedSize gives the natural height, otherwise the spacer stretches to whatever is offered.
+                        let v = LargeLayout(m: m, p: .dark, fit: f).frame(width: w - 32).fixedSize(horizontal: false, vertical: true)
+                            .environment(\.layoutDirection, .leftToRight).dynamicTypeSize(type)
                         return UIHostingController(rootView: v).sizeThatFits(in: CGSize(width: w - 32, height: 10_000)).height <= h - 32
                     }
                     XCTAssertNotNil(fit, "quote \(day) does not fit \(w)x\(h) at \(type)")
