@@ -4,6 +4,8 @@ import Foundation
 struct LegacyData {
     var deadlines: Data?
     var lectures: Data?
+    /// The v1 file is there but could not be opened (phone not unlocked yet). Not the same as "no data".
+    var locked = false
     var isEmpty: Bool { deadlines == nil && lectures == nil }
 
     /// v1 used UserDefaults(suiteName:). Depending on how the app was signed that is a plist in the
@@ -19,12 +21,19 @@ struct LegacyData {
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
         for root in [library, AppGroup.containerURL?.appendingPathComponent("Library")].compactMap({ $0 }) {
             let url = root.appendingPathComponent("Preferences/\(AppGroup.base).plist")
-            if let raw = try? Data(contentsOf: url),
-               let plist = try? PropertyListSerialization.propertyList(from: raw, format: nil) as? [String: Any] {
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            guard let raw = try? Data(contentsOf: url) else { out.locked = true; continue }
+            if let plist = try? PropertyListSerialization.propertyList(from: raw, format: nil) as? [String: Any] {
                 take { plist[$0] as? Data }
             }
         }
+        if !out.isEmpty { out.locked = false }
         return out
+    }
+
+    /// v1 values that are not JSON at all.
+    var damaged: [Data] {
+        [deadlines, lectures].compactMap { $0 }.filter { (try? JSONSerialization.jsonObject(with: $0)) == nil }
     }
 
     /// The same data as one JSON file that the v2 importer can read back.
@@ -79,29 +88,49 @@ final class Vault {
     // MARK: Load
 
     func load(legacy: () -> LegacyData, now: Date = Date()) -> (PlannerData, Outcome) {
+        canSave = true
         if fm.fileExists(atPath: mainURL.path) {
             guard let raw = try? Data(contentsOf: mainURL) else { canSave = false; return (PlannerData(), .unreadable) }
             if let (data, dropped) = try? Self.decode(raw) {
-                if dropped > 0 { keep(raw, "damaged", now) } // keep the original before it is rewritten
-                if data.schemaVersion != PlannerData.currentSchema { keep(raw, "before-update", now) }
+                // Keep the original before it is rewritten. No copy, no rewriting.
+                if dropped > 0 { canSave = keep(raw, "damaged", now) }
+                if data.schemaVersion != PlannerData.currentSchema { canSave = keep(raw, "before-update", now) && canSave }
                 return (Self.upgraded(data), dropped > 0 ? .partlyRead(dropped) : .normal)
             }
-            keep(raw, "damaged", now)
+            canSave = keep(raw, "damaged", now)
             for b in backups() where b.reason != "damaged" {
                 if let raw = try? Data(contentsOf: b.url), let (data, _) = try? Self.decode(raw) { return (Self.upgraded(data), .recovered) }
             }
+            let old = legacy()
+            if !old.isEmpty { return (fromV1(old, now).0, .recovered) }
+            canSave = false // nothing to fall back on: leave the file alone until the user restores something
             return (PlannerData(), .unreadable)
         }
         let old = legacy()
+        if old.locked { canSave = false; return (PlannerData(), .unreadable) }
         guard !old.isEmpty else { return (Seeds.fresh(), .fresh) }
-        // Upgrade from v1. The v1 values themselves are never deleted or changed.
+        let (data, dropped) = fromV1(old, now)
+        return (data, dropped > 0 ? .partlyRead(dropped) : .upgradedFromV1)
+    }
+
+    /// Upgrade from v1. The v1 values themselves are never deleted or changed.
+    private func fromV1(_ old: LegacyData, _ now: Date) -> (PlannerData, Int) {
         var data = PlannerData()
-        var dropped = 0
+        var dropped = old.damaged.count
+        for raw in old.damaged { keep(raw, "damaged", now) }
         if let json = old.asJSON() {
             keep(json, "before-v2", now)
-            if let (d, n) = try? Self.decode(json) { data = d; dropped = n }
+            if let (d, n) = try? Self.decode(json) { data = d; dropped += n }
         }
-        return (Self.upgraded(data), dropped > 0 ? .partlyRead(dropped) : .upgradedFromV1)
+        return (Self.upgraded(data), dropped)
+    }
+
+    /// Moves a file that could not be read into Backups, so a restored copy can take its place.
+    func setAside(now: Date = Date()) -> Bool {
+        guard fm.fileExists(atPath: mainURL.path) else { canSave = true; return true }
+        makeBackupsFolder()
+        canSave = (try? fm.moveItem(at: mainURL, to: freeURL("damaged", now))) != nil
+        return canSave
     }
 
     static func decode(_ raw: Data) throws -> (PlannerData, Int) {
@@ -136,23 +165,30 @@ final class Vault {
 
     // MARK: Backups
 
-    private func keep(_ raw: Data, _ reason: String, _ now: Date) {
+    /// The folder is visible in the Files app, so the user may have deleted it.
+    private func makeBackupsFolder() { try? fm.createDirectory(at: backupsURL, withIntermediateDirectories: true) }
+    private func freeURL(_ reason: String, _ now: Date) -> URL {
         var url = backupsURL.appendingPathComponent("EMSPlanner-\(Fmt.stamp.string(from: now))-\(reason).json")
         var n = 2
         while fm.fileExists(atPath: url.path) {
             url = backupsURL.appendingPathComponent("EMSPlanner-\(Fmt.stamp.string(from: now))-\(reason)~\(n).json"); n += 1
         }
-        try? raw.write(to: url, options: .atomic)
+        return url
     }
-    func backup(_ data: PlannerData, reason: String, now: Date = Date()) {
-        if let raw = try? Coding.encoder().encode(data) { keep(raw, reason, now) }
+    @discardableResult private func keep(_ raw: Data, _ reason: String, _ now: Date) -> Bool {
+        makeBackupsFolder()
+        return (try? raw.write(to: freeURL(reason, now), options: .atomic)) != nil
+    }
+    @discardableResult func backup(_ data: PlannerData, reason: String, now: Date = Date()) -> Bool {
+        guard let raw = try? Coding.encoder().encode(data), keep(raw, reason, now) else { return false }
         // Only routine copies are thinned out. Upgrade and damaged copies stay.
         for (kind, limit) in [("daily", 7), ("before-import", 5), ("before-restore", 5)] {
             for b in backups().filter({ $0.reason == kind }).dropFirst(limit) { try? fm.removeItem(at: b.url) }
         }
+        return true
     }
     func dailyBackup(_ data: PlannerData, now: Date = Date()) {
-        if let last = backups().first(where: { $0.reason == "daily" }), Cal.g.isDate(last.date, inSameDayAs: now) { return }
+        if backups().contains(where: { $0.reason == "daily" && Cal.g.isDate($0.date, inSameDayAs: now) }) { return }
         backup(data, reason: "daily", now: now)
     }
     func backups() -> [Backup] {

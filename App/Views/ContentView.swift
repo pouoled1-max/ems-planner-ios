@@ -37,7 +37,7 @@ struct TodayView: View {
                         QuoteCard(date: ctx.date)
                         RenewalCard(now: ctx.date)
                         if let next = store.data.leading(at: ctx.date) {
-                            NavigationLink { DeadlineDetailView(deadline: next) } label: {
+                            NavigationLink(value: next.id) {
                                 CountdownCard(deadline: next, now: ctx.date, big: true, pinned: store.data.settings.pinnedID == next.id)
                             }.buttonStyle(.plain)
                         }
@@ -48,6 +48,10 @@ struct TodayView: View {
                 }
             }
             .background(Theme.bg)
+            // Opened by id, so the page stays on this exam even if another one becomes first.
+            .navigationDestination(for: UUID.self) { id in
+                if let d = store.data.deadlines.first(where: { $0.id == id }) { DeadlineDetailView(deadline: d) }
+            }
             .navigationTitle("مواعيدي")
             .toolbar {
                 Button { showSettings = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel("الإعدادات")
@@ -131,7 +135,7 @@ struct TodayPlanCard: View {
         let plans = store.data.deadlines.upcoming(at: now)
             .filter { !$0.chapters.isEmpty }
             .map { ($0, StudyPlan(for: $0, now: now)) }
-            .filter { !$0.1.today.isEmpty }
+            .filter { !$0.1.today.isEmpty || $0.1.reviewToday }
         if !plans.isEmpty {
             let n = plans.reduce(0) { $0 + $1.1.today.count }
             let s = store.data.settings
@@ -139,14 +143,22 @@ struct TodayPlanCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Adaptive {
                         Text("خطة اليوم").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(Ar.batches(n)) · \(Fmt.duration(minutes: StudyPlan.minutes(batches: n, batch: s.batchMinutes, rest: s.breakMinutes)))")
-                            .font(.subheadline).foregroundStyle(Theme.dim)
+                        if n > 0 {
+                            let m = StudyPlan.minutes(batches: n, batch: s.batchMinutes, rest: s.breakMinutes)
+                            Text(Fmt.rtl(Ar.batches(n) + " · " + Fmt.duration(minutes: m))).font(.subheadline).foregroundStyle(Theme.dim)
+                                .accessibilityLabel(Ar.batches(n) + "، " + Fmt.spoken(minutes: m))
+                        }
+                    }
+                    if n > StudyPlan.heavyDay {
+                        Label("اليوم ثقيل. ابدأ بالأقرب، أو قلل دفعات بعض الفصول.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline).foregroundStyle(Theme.amber)
                     }
                     ForEach(plans, id: \.0.id) { d, plan in
                         Text(d.shortTitle).font(.subheadline.bold()).foregroundStyle(Theme.redText)
                         ForEach(plan.today) { b in
-                            BatchRow(batch: b) { store.finish(b, in: d.id); done += 1 }
+                            BatchRow(batch: b, enabled: plan.isNext(b)) { store.finish(b, in: d.id); done += 1 }
                         }
+                        if plan.reviewToday { Label("مراجعة شاملة", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Theme.green) }
                     }
                 }
             }.sensoryFeedback(.impact, trigger: done)
@@ -156,16 +168,17 @@ struct TodayPlanCard: View {
 
 struct BatchRow: View {
     var batch: PlanBatch
+    var enabled = true
     var finish: () -> Void
     var body: some View {
         Button(action: finish) {
             HStack(spacing: 10) {
-                Image(systemName: "circle").foregroundStyle(Theme.green)
+                Image(systemName: "circle").foregroundStyle(enabled ? Theme.green : Theme.dim)
                 Text(batch.chapter).frame(maxWidth: .infinity, alignment: .leading)
                 if batch.of > 1 { Text("\(batch.part) من \(batch.of)").font(.caption).foregroundStyle(Theme.dim) }
             }.contentShape(Rectangle()).frame(minHeight: 32)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).disabled(!enabled)
         .accessibilityLabel("\(batch.chapter)، دفعة \(batch.part) من \(batch.of)")
         .accessibilityHint("اضغط مرتين إذا خلصتها")
     }

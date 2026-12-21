@@ -40,6 +40,7 @@ enum Fmt {
     static let date = make("ar_SA@numbers=latn", "EEEE d MMMM yyyy")
     static let short = make("ar_SA@numbers=latn", "d MMM")
     static let weekday = make("ar_SA@numbers=latn", "EEEE d MMM")
+    static let dayMonth = make("en_US_POSIX", "d/M")
     static let dayShort = make("ar_SA@numbers=latn", "EEE")
     static let time = make("ar_SA@numbers=latn", "h:mm a")
     static let dateEn = make("en_US_POSIX", "EEE d MMM")
@@ -49,6 +50,7 @@ enum Fmt {
 
     /// "الخميس 24 ديسمبر، 1:00 م" as one right-to-left string. Built here, not inside Text("\(a)، \(b)"),
     /// because Text isolates each part and then lays them out left to right.
+    static func rtl(_ s: String) -> String { "\u{200F}" + s }
     static func dayTime(_ d: Date) -> String { "\u{200F}" + weekday.string(from: d) + "، " + time.string(from: d) }
     static func dateTime(_ d: Date) -> String { "\u{200F}" + date.string(from: d) + "، " + time.string(from: d) }
 
@@ -75,13 +77,18 @@ enum Fmt {
         if m < 60 { return "\(m) د" }
         return m % 60 == 0 ? "\(m / 60) س" : "\(m / 60) س \(m % 60) د"
     }
+    /// The same length in full words, for VoiceOver.
+    static func spoken(minutes m: Int) -> String {
+        if m < 60 { return Ar.minutes(m) }
+        return m % 60 == 0 ? Ar.hours(m / 60) : "\(Ar.hours(m / 60)) و\(Ar.minutes(m % 60))"
+    }
     static func number(_ v: Double) -> String {
         v.rounded() == v ? String(Int(v)) : String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), v)
             .replacingOccurrences(of: "0$", with: "", options: .regularExpression)
     }
 }
 
-/// Arabic number agreement: يوم / يومان / 3 أيام / 11 يومًا / 100 يوم
+/// Arabic number agreement: يوم / يومين / 3 أيام / 11 يومًا / 100 يوم
 enum Ar {
     static func count(_ n: Int, one: String, two: String, few: String, many: String, other: String) -> String {
         switch n {
@@ -94,9 +101,9 @@ enum Ar {
             return "\(n) \(other)"
         }
     }
-    static func days(_ n: Int) -> String { count(n, one: "يوم", two: "يومان", few: "أيام", many: "يومًا", other: "يوم") }
-    static func hours(_ n: Int) -> String { count(n, one: "ساعة", two: "ساعتان", few: "ساعات", many: "ساعة", other: "ساعة") }
-    static func minutes(_ n: Int) -> String { count(n, one: "دقيقة", two: "دقيقتان", few: "دقائق", many: "دقيقة", other: "دقيقة") }
-    static func batches(_ n: Int) -> String { count(n, one: "دفعة واحدة", two: "دفعتان", few: "دفعات", many: "دفعة", other: "دفعة") }
-    static func chapters(_ n: Int) -> String { count(n, one: "فصل واحد", two: "فصلان", few: "فصول", many: "فصلًا", other: "فصل") }
+    static func days(_ n: Int) -> String { count(n, one: "يوم", two: "يومين", few: "أيام", many: "يومًا", other: "يوم") }
+    static func hours(_ n: Int) -> String { count(n, one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة", other: "ساعة") }
+    static func minutes(_ n: Int) -> String { count(n, one: "دقيقة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة") }
+    static func batches(_ n: Int) -> String { count(n, one: "دفعة واحدة", two: "دفعتين", few: "دفعات", many: "دفعة", other: "دفعة") }
+    static func chapters(_ n: Int) -> String { count(n, one: "فصل واحد", two: "فصلين", few: "فصول", many: "فصلًا", other: "فصل") }
 }

@@ -9,14 +9,21 @@ struct CountdownEntity: AppEntity {
     var title: String
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Countdown"
     static var defaultQuery = CountdownQuery()
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+    var when = ""
+    var displayRepresentation: DisplayRepresentation {
+        when.isEmpty ? DisplayRepresentation(title: "\(title)") : DisplayRepresentation(title: "\(title)", subtitle: "\(when)")
+    }
+    /// Goes back to the countdown pinned in the app, or the nearest one.
+    static let automatic = CountdownEntity(id: "auto", title: "Pinned or nearest")
 }
 
 struct CountdownQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [CountdownEntity] { all().filter { identifiers.contains($0.id) } }
     func suggestedEntities() async throws -> [CountdownEntity] { all() }
     private func all() -> [CountdownEntity] {
-        (WidgetSnapshot.read()?.deadlines ?? []).upcoming(at: Date()).map { CountdownEntity(id: $0.id.uuidString, title: $0.shortTitle) }
+        [CountdownEntity.automatic] + (WidgetSnapshot.read()?.deadlines ?? []).upcoming(at: Date()).map {
+            CountdownEntity(id: $0.id.uuidString, title: $0.shortTitle, when: Fmt.dateEn.string(from: $0.date))
+        }
     }
 }
 
@@ -59,7 +66,8 @@ struct Provider: AppIntentTimelineProvider {
         dates.append(Cal.adding(days: 1, to: Cal.startOfDay(now)))             // new day, new quote
         dates += deadlines.map { $0.date.addingTimeInterval(1) }               // drop an exam once it starts
         let entries = Set(dates.filter { $0 >= now && $0 < end }).sorted().map { entry(snap, configuration, $0) }
-        return Timeline(entries: entries, policy: .atEnd)
+        // No data yet (for example right after a restart): try again soon.
+        return Timeline(entries: entries, policy: snap == nil ? .after(now.addingTimeInterval(900)) : .atEnd)
     }
     private func entry(_ snap: WidgetSnapshot?, _ c: PlannerWidgetIntent, _ date: Date) -> Entry {
         Entry(date: date, model: WidgetModel(snap, chosen: c.countdown.flatMap { UUID(uuidString: $0.id) }, now: date), look: c.look)
@@ -72,12 +80,16 @@ struct WidgetView: View {
     var entry: Entry
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.showsWidgetContainerBackground) private var hasBackground
 
     private var palette: WidgetPalette {
+        if mode != .fullColor { return .mono }
+        if !hasBackground { return .dark }
         switch entry.look {
-        case .dark: .dark
-        case .light: .light
-        case .automatic: scheme == .dark ? .dark : .light
+        case .dark: return .dark
+        case .light: return .light
+        case .automatic: return scheme == .dark ? .dark : .light
         }
     }
     var body: some View {

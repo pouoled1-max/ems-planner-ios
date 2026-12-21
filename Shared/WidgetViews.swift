@@ -23,6 +23,10 @@ struct WidgetModel {
 /// system, which is how light mode ended up black on black. Here both always change together.
 struct WidgetPalette {
     var bg, text, dim, green, red, line: Color
+    var todayFill: Color?, todayText: Color?
+    /// For tinted and clear Home Screens and StandBy, where iOS keeps only opacity and drops colour.
+    static let mono = WidgetPalette(bg: .black, text: .white, dim: .white.opacity(0.75), green: .white, red: .white,
+                                    line: .white.opacity(0.25), todayFill: .white.opacity(0.25), todayText: .white)
     static let dark = WidgetPalette(bg: .black, text: .white, dim: Color(white: 0.75),
                                     green: Color(red: 0.2, green: 0.95, blue: 0.45), red: Color(red: 1, green: 0.42, blue: 0.42), line: Color(white: 0.3))
     static let light = WidgetPalette(bg: .white, text: .black, dim: Color(white: 0.32),
@@ -154,8 +158,8 @@ struct LargeLayout: View {
                 let items = m.upcoming.filter { Cal.g.isDate($0.date, inSameDayAs: day) }
                 VStack(spacing: 2) {
                     Text(Fmt.dayLetter.string(from: day)).font(.caption2.bold()).foregroundStyle(i == 0 ? p.green : p.dim)
-                    Text("\(Cal.g.component(.day, from: day))").font(.caption.bold()).foregroundStyle(i == 0 ? p.bg : p.text)
-                        .frame(width: 24, height: 24).background(Circle().fill(i == 0 ? p.green : .clear))
+                    Text("\(Cal.g.component(.day, from: day))").font(.caption.bold()).foregroundStyle(i == 0 ? p.todayText ?? p.bg : p.text)
+                        .frame(width: 24, height: 24).background(Circle().fill(i == 0 ? p.todayFill ?? p.green : .clear))
                     if let first = items.first {
                         Text(first.shortTitle).font(.system(size: 10, weight: .semibold)).foregroundStyle(p.red)
                             .lineLimit(1).minimumScaleFactor(0.7)

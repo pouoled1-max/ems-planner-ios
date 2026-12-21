@@ -14,6 +14,9 @@ struct StudyTimer: Codable, Equatable {
     var deadlineID: UUID?
     var courseID: UUID?
 
+    var inRow = 0                   // batches finished back to back, for the long break
+    var lastEnd: Date?
+
     var isRunning: Bool { endsAt != nil }
     func remaining(at now: Date) -> TimeInterval {
         if let endsAt { return max(0, endsAt.timeIntervalSince(now)) }
@@ -21,6 +24,7 @@ struct StudyTimer: Codable, Equatable {
     }
 
     mutating func start(study: Int, rest: Int, now: Date) {
+        if let lastEnd, now.timeIntervalSince(lastEnd) < 3600 {} else { inRow = 0 }
         phase = .study
         length = TimeInterval(study * 60)
         restLength = TimeInterval(rest * 60)
@@ -32,9 +36,16 @@ struct StudyTimer: Codable, Equatable {
         guard isRunning else { return }
         left = remaining(at: now); endsAt = nil
     }
-    mutating func resume(now: Date) {
-        guard !isRunning, phase != .idle else { return }
+    /// Resuming on another day first logs the part already studied, under the day it was studied.
+    @discardableResult mutating func resume(now: Date) -> StudyLog? {
+        guard !isRunning, phase != .idle else { return nil }
+        var done: StudyLog?
+        if phase == .study, let startedAt, !Cal.g.isDate(startedAt, inSameDayAs: now) {
+            done = log(seconds: length - left)
+            if done != nil { length = left; self.startedAt = now }
+        }
         endsAt = now.addingTimeInterval(left); left = 0
+        return done
     }
 
     /// Ends early. Study time of a minute or more is still logged.
@@ -49,27 +60,27 @@ struct StudyTimer: Codable, Equatable {
         guard let end = endsAt, now >= end else { return nil }
         if phase == .study {
             let done = log(seconds: length)
+            inRow += 1
+            lastEnd = end
             phase = .rest
-            length = restLength
+            length = nextRest(after: inRow)
             startedAt = end
-            endsAt = end.addingTimeInterval(restLength)
+            endsAt = end.addingTimeInterval(length)
             _ = advance(now: now)
             return done
         }
-        // The break is over. If the app is open the next batch starts, as in v1.
-        // If it ended while the app was closed, wait: otherwise fake study time would be logged.
-        let study = lastStudy
-        if now.timeIntervalSince(end) < 3, let study {
-            phase = .study; length = study; startedAt = now; endsAt = now.addingTimeInterval(study)
-        } else {
-            phase = .idle; endsAt = nil; left = 0; startedAt = nil
-        }
+        // The break is over. Wait for the user: starting by itself would log study time nobody did.
+        lastEnd = end
+        phase = .idle; endsAt = nil; left = 0; startedAt = nil
         return nil
     }
-    var lastStudy: TimeInterval?
 
-    private mutating func log(seconds: TimeInterval) -> StudyLog? {
-        lastStudy = length
+    /// The usual break, or the long one after every 4 batches in a row.
+    func nextRest(after n: Int) -> TimeInterval {
+        n % 4 == 0 ? max(restLength, TimeInterval(StudyPlan.longBreak * 60)) : restLength
+    }
+
+    private func log(seconds: TimeInterval) -> StudyLog? {
         guard seconds >= 60, let startedAt else { return nil }
         return StudyLog(start: startedAt, seconds: Int(seconds), deadlineID: deadlineID, courseID: courseID)
     }

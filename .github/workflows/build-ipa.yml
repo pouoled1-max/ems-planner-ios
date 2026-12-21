@@ -23,6 +23,7 @@ jobs:
           grep -E "Executed|TEST" test.log | tail -3
 
   build:
+    needs: test   # no IPA if the data-safety tests fail
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

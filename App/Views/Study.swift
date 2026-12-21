@@ -4,7 +4,6 @@ import Charts
 struct StudyView: View {
     @EnvironmentObject var store: Store
     @ScaledMetric(relativeTo: .largeTitle) private var clockSize = 68
-    @State private var confirmStop = false
 
     var body: some View {
         NavigationStack {
@@ -38,11 +37,13 @@ struct StudyView: View {
                 ProgressView(value: t.phase == .idle ? 0 : max(0, min(1, 1 - left / max(1, t.length)))).tint(Theme.red).accessibilityHidden(true)
                 Adaptive(spacing: 14) {
                     Button(t.phase == .idle ? "ابدأ" : t.isRunning ? "إيقاف مؤقت" : "كمّل") {
-                        if t.phase == .idle { store.startStudy() }
-                        else if t.isRunning { store.timer.pause(now: Date()) } else { store.timer.resume(now: Date()) }
+                        if t.phase == .idle { store.startStudy() } else { store.pauseOrResume() }
                     }.buttonStyle(.borderedProminent).tint(Theme.red).foregroundStyle(.white)
                     if t.phase != .idle {
                         Button(t.phase == .study ? "إنهاء وحفظ" : "إنهاء الفاصل") { store.stopStudy() }.buttonStyle(.bordered).tint(.white)
+                    }
+                    if t.phase == .study {
+                        Button("تصفير") { store.resetStudy() }.buttonStyle(.bordered).tint(.white).accessibilityHint("يلغي الدفعة بدون حفظ وقتها")
                     }
                 }.controlSize(.large).font(.headline)
             }
@@ -67,6 +68,8 @@ struct StudyView: View {
                     Label(store.subjectName(deadline: store.timer.deadlineID, course: store.timer.courseID) ?? "اختر", systemImage: "chevron.up.chevron.down")
                         .font(.headline).foregroundStyle(Theme.green)
                 }
+                // Changing the subject halfway would move the whole batch to the new one.
+                .disabled(store.timer.phase == .study && (store.timer.courseID != nil || store.timer.deadlineID != nil))
             }
         }
     }
@@ -85,8 +88,8 @@ struct StudyView: View {
     private var summary: some View {
         let logs = store.data.logs, now = Date()
         return Adaptive {
-            Tile(title: "اليوم", value: Fmt.duration(minutes: Stats.today(logs, now: now)))
-            Tile(title: "هذا الأسبوع", value: Fmt.duration(minutes: Stats.thisWeek(logs, now: now)))
+            Tile(title: "اليوم", minutes: Stats.today(logs, now: now))
+            Tile(title: "هذا الأسبوع", minutes: Stats.thisWeek(logs, now: now))
             Tile(title: "أيام متتالية", value: "\(Stats.streak(logs, now: now).current)", color: Theme.amber)
         }
     }
@@ -111,8 +114,8 @@ struct StatsView: View {
         List {
             Group {
                 Adaptive {
-                    Tile(title: "اليوم", value: Fmt.duration(minutes: Stats.today(logs, now: now)))
-                    Tile(title: "هذا الأسبوع", value: Fmt.duration(minutes: Stats.thisWeek(logs, now: now)))
+                    Tile(title: "اليوم", minutes: Stats.today(logs, now: now))
+                    Tile(title: "هذا الأسبوع", minutes: Stats.thisWeek(logs, now: now))
                 }
                 Adaptive {
                     Tile(title: "أيام متتالية", value: Ar.days(streak.current), color: Theme.amber)
@@ -131,7 +134,7 @@ struct StatsView: View {
                 let top = max(1, shares.first?.minutes ?? 1)
                 ForEach(shares) { s in
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text(s.name).bold(); Spacer(); Text(Fmt.duration(minutes: s.minutes)).foregroundStyle(Theme.green) }
+                        HStack { Text(s.name).bold(); Spacer(); Text(Fmt.duration(minutes: s.minutes)).foregroundStyle(Theme.green).accessibilityLabel(Fmt.spoken(minutes: s.minutes)) }
                         ProgressView(value: Double(s.minutes), total: Double(top)).tint(Theme.green).accessibilityHidden(true)
                     }.accessibilityElement(children: .combine)
                 }
@@ -149,7 +152,7 @@ struct StatsView: View {
                             Text(Fmt.dayTime(l.start)).font(.caption).foregroundStyle(Theme.dim)
                         }
                         Spacer()
-                        Text(Fmt.duration(minutes: l.minutes))
+                        Text(Fmt.duration(minutes: l.minutes)).accessibilityLabel(Fmt.spoken(minutes: l.minutes))
                     }.accessibilityElement(children: .combine)
                 }
                 .onDelete { idx in
@@ -177,8 +180,9 @@ struct StatsView: View {
         .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(Theme.dim) } }
         .chartYAxisLabel("دقيقة")
         .frame(height: 200).padding(.vertical, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge) // seven day names have to share one row
     }
-    private func label(_ d: Date) -> String { (range == .week ? Fmt.dayShort : Fmt.short).string(from: d) }
+    private func label(_ d: Date) -> String { (range == .week ? Fmt.dayShort : Fmt.dayMonth).string(from: d) }
 
     @ViewBuilder private var exams: some View {
         let list = store.data.deadlines.filter { $0.kind == .exam }.sorted { $0.date < $1.date }
@@ -192,7 +196,7 @@ struct StatsView: View {
                             Text(d.date > Date() ? "بعد \(Fmt.remaining(to: d.date))" : "انتهى").font(.caption).foregroundStyle(Theme.dim)
                         }
                         Spacer()
-                        Text(Fmt.duration(minutes: m)).bold().foregroundStyle(m > 0 ? Theme.green : Theme.amber)
+                        Text(Fmt.duration(minutes: m)).bold().foregroundStyle(m > 0 ? Theme.green : Theme.amber).accessibilityLabel(Fmt.spoken(minutes: m))
                     }.accessibilityElement(children: .combine)
                 }
             }.listRowBackground(Theme.card)

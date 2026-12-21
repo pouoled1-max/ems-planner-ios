@@ -78,10 +78,15 @@ struct Tile: View {
     var title: String
     var value: String
     var color: Color = Theme.green
+    var spoken: String?
+    init(title: String, value: String, color: Color = Theme.green) { self.title = title; self.value = value; self.color = color }
+    init(title: String, minutes: Int) {
+        self.title = title; value = Fmt.duration(minutes: minutes); spoken = Fmt.spoken(minutes: minutes)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(Theme.dim)
-            Text(value).font(.title3.bold()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.title3.bold()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel(spoken ?? value)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))

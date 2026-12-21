@@ -40,10 +40,11 @@ struct StudyPlan {
         let daysLeft = Cal.days(from: today, to: d.date)
         // The exam day itself is not a study day, unless the exam is today.
         var dates = (0..<max(1, daysLeft)).map { Cal.adding(days: $0, to: today) }
-        let review = d.reviewDay && daysLeft >= 3 ? dates.removeLast() : nil
-
         // Count what was finished today, so ticking a batch does not pull tomorrow's work into today.
         let total = left.count + doneToday
+        // The last day is for review, as long as that does not overload the other days.
+        var review: Date?
+        if d.reviewDay, daysLeft >= 2, total <= Self.heavyDay * (dates.count - 1) { review = dates.removeLast() }
         let base = total / dates.count, extra = total % dates.count
         let todayQuota = max(0, base + (extra > 0 ? 1 : 0) - doneToday)
         var quotas = [dates.count == 1 ? left.count : min(todayQuota, left.count)]
@@ -57,7 +58,12 @@ struct StudyPlan {
             next += q
         }
         if let review { days.append(PlanDay(date: review, isReview: true)) }
+        if d.reviewDay, daysLeft == 1, left.isEmpty { days[0].isReview = true }
     }
+
+    /// Batches of a chapter are finished in order, so only its first open one can be ticked.
+    func isNext(_ b: PlanBatch) -> Bool { today.first { $0.chapterID == b.chapterID }?.id == b.id }
+    var reviewToday: Bool { days.first?.isReview == true }
 
     var today: [PlanBatch] { days.first?.batches ?? [] }
 
@@ -65,6 +71,6 @@ struct StudyPlan {
     static func minutes(batches n: Int, batch: Int, rest: Int) -> Int {
         guard n > 0 else { return 0 }
         let long = (n - 1) / 4
-        return n * batch + (n - 1 - long) * rest + long * longBreak
+        return n * batch + (n - 1 - long) * rest + long * max(rest, longBreak)
     }
 }

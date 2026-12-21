@@ -25,9 +25,9 @@ xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --bat
 xcrun simctl uninstall "$SIM" sa.almalki.planner; xcrun simctl install "$SIM" "$APP"
 shoot() { xcrun simctl terminate "$SIM" sa.almalki.planner >/dev/null 2>&1; xcrun simctl launch "$SIM" sa.almalki.planner -screenshot "$1" >/dev/null; sleep ${WAIT:-7}; xcrun simctl io "$SIM" screenshot --type=jpeg "out/$2.jpg" >/dev/null 2>&1; echo "shot $2"; }
 xcrun simctl launch "$SIM" sa.almalki.planner -screenshot detail >/dev/null; sleep 25
-for s in today countdown detail plan editor study timer stats schedule university grades course settings data widgets; do shoot $s $s; done
+for s in detail plan editor study timer stats schedule university grades course settings data widgets tinted countdown today; do shoot $s $s; done
 publish shots1; xcrun simctl ui "$SIM" content_size accessibility-large
-for s in today countdown study stats grades; do shoot $s big-$s; done
+for s in study stats grades detail countdown today; do shoot $s big-$s; done
 t shots; publish shots
 ls ~/Library/Logs/DiagnosticReports/ | grep -i emsplanner
 xcodebuild -project EMSPlanner.xcodeproj -scheme EMSPlanner -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \

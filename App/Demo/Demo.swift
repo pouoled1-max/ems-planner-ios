@@ -55,7 +55,7 @@ struct DemoRoot: View {
         case "data": NavigationStack { DataView() }
         case "course": NavigationStack { CourseView(course: store.data.allCourses[0]) }
         case "university": ScheduleView(page: 1)
-        case "widgets": WidgetSheet()
+        case "widgets", "tinted": WidgetSheet()
         case "timer": ContentView().onAppear { store.tab = .study; store.timer.courseID = store.data.allCourses[1].id; store.startStudy(now: Date().addingTimeInterval(-700)) }
         case let s: ContentView().onAppear { store.tab = ["countdown": .countdown, "study": .study, "schedule": .schedule, "grades": .grades][s] ?? .today }
         }
@@ -68,8 +68,12 @@ struct WidgetSheet: View {
         let m = WidgetModel(WidgetSnapshot(store.data, now: Date()), chosen: nil, now: Date())
         VStack(spacing: 14) {
             ForEach([0, 1], id: \.self) { i in
-                let p = i == 0 ? WidgetPalette.light : .dark
-                box(LargeWidget(m: m, p: p), p, 338, 354)
+                let mono = Demo.screen == "tinted"
+                let p = i == 0 ? (mono ? WidgetPalette.mono : .light) : .dark
+                if mono && i == 1 {
+                    HStack(spacing: 14) { box(SmallWidget(m: m, p: .light), .light, 158, 158); box(SmallWidget(m: m, p: .dark), .dark, 158, 158) }
+                    box(SmallWidget(m: m, p: .light, wide: true), .light, 338, 158)
+                } else { box(LargeWidget(m: m, p: p), p, 338, 354) }
             }
         }
         .environment(\.layoutDirection, .leftToRight)

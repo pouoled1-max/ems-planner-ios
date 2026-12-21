@@ -51,7 +51,7 @@ struct GradesView: View {
         }
     }
     /// One semester alone is not a cumulative GPA, so ask for the earlier one instead of showing it.
-    private var hasHistory: Bool { (store.data.settings.priorHours ?? 0) > 0 || store.data.semesters.filter { GPA.of($0.courses) != nil }.count > 1 }
+    private var hasHistory: Bool { ((store.data.settings.priorHours ?? 0) > 0 && store.data.settings.priorGPA != nil) || store.data.semesters.filter { (GPA.of($0.courses)?.hours ?? 0) > 0 }.count > 1 }
     private func text(_ g: GPA?) -> String {
         guard let g, g.hours > 0 else { return "—" }
         return String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), g.value)
@@ -94,8 +94,6 @@ struct SemesterSection: View {
                     if let i = store.data.semesters.firstIndex(where: { $0.id == id }) { store.data.semesters[i].courses.remove(atOffsets: idx) }
                 }
                 Button { code = ""; adding = true } label: { Label("إضافة مادة", systemImage: "plus") }
-            }
-            .listRowBackground(Theme.card)
             .alert("مادة جديدة", isPresented: $adding) {
                 TextField("رمز المادة", text: $code)
                 Button("إضافة") {
@@ -104,6 +102,7 @@ struct SemesterSection: View {
                 }
                 Button("إلغاء", role: .cancel) {}
             }
+            }.listRowBackground(Theme.card)
         }
     }
 }

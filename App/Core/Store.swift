@@ -35,35 +35,50 @@ final class Store: ObservableObject {
             message = "تم نقل بياناتك إلى الإصدار 2 (المواعيد: \(loaded.deadlines.count)، المحاضرات: \(loaded.lectures.count)). حُفظت نسخة من بيانات الإصدار 1 قبل النقل."
         case .recovered: message = "تعذرت قراءة ملف البيانات، فاسترجعت آخر نسخة احتياطية. الملف الأصلي محفوظ في مجلد Backups."
         case .partlyRead(let n): message = "تعذرت قراءة عناصر عددها \(n). الملف الأصلي محفوظ في مجلد Backups."
-        case .unreadable: message = "تعذرت قراءة بياناتك، ولم يُحذف شيء. أغلق التطبيق وافتحه مرة ثانية، أو استرجع نسخة من الإعدادات."
+        case .unreadable: message = Self.unreadable
         }
         vault.save(loaded)
     }
 
+    private static let unreadable = "تعذرت قراءة بياناتك، ولم يُحذف شيء. أغلق التطبيق وافتحه مرة ثانية، أو استرجع نسخة من الإعدادات."
+
     /// Called when the app comes to the front.
     func begin() {
         guard !isDemo else { return }
+        if !vault.canSave {
+            // The file may only have been locked. Try again before anything else touches it.
+            let (loaded, _) = vault.load(legacy: LegacyData.find)
+            guard vault.canSave else { message = Self.unreadable; return }
+            message = nil
+            data = loaded
+            vault.save(loaded)
+        }
         tick()
-        if vault.canSave { vault.dailyBackup(data) }
+        vault.dailyBackup(data)
         runSideEffects(delay: 0)
     }
 
     private func changed() {
         guard !isDemo else { return }
-        if !vault.save(data) { message = "تعذر حفظ آخر تعديل. تأكد من وجود مساحة في الجهاز." }
+        if !vault.save(data) { message = vault.canSave ? "تعذر حفظ آخر تعديل. تأكد من وجود مساحة في الجهاز." : Self.unreadable }
         runSideEffects(delay: 0.6)
     }
     private func runSideEffects(delay: Double) {
-        sideEffects?.cancel()
+        // Without readable data, leave the reminders and the widget as they are.
+        guard vault.canSave else { return }
+        let previous = sideEffects
+        previous?.cancel()
         sideEffects = Task {
+            await previous?.value // one at a time, so an older pass cannot bring back removed reminders
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             if Task.isCancelled { return }
             flush()
-            await Notifier.shared.apply(NotePlan.make(data, expiry: expiry, now: Date()))
+            await reschedule()
         }
     }
+    func reschedule() async { await Notifier.shared.apply(NotePlan.make(data, expiry: expiry, now: Date())) }
     func flush() {
-        guard !isDemo else { return }
+        guard !isDemo, vault.canSave else { return }
         widgetShared = WidgetSnapshot(data, now: Date()).write()
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -77,6 +92,12 @@ final class Store: ObservableObject {
         if let i = data.deadlines.firstIndex(where: { $0.id == d.id }) { data.deadlines[i] = d } else { data.deadlines.append(d) }
     }
     func delete(_ d: Deadline) {
+        // Its study time stays, under the course.
+        for i in data.logs.indices where data.logs[i].deadlineID == d.id {
+            data.logs[i].deadlineID = nil
+            if data.logs[i].courseID == nil { data.logs[i].courseID = d.courseID }
+        }
+        if timer.deadlineID == d.id { timer.deadlineID = nil }
         data.deadlines.removeAll { $0.id == d.id }
         if data.settings.pinnedID == d.id { data.settings.pinnedID = nil }
     }
@@ -91,6 +112,13 @@ final class Store: ObservableObject {
     func binding(_ d: Deadline) -> Binding<Deadline> {
         Binding { self.data.deadlines.first { $0.id == d.id } ?? d } set: { new in
             if let i = self.data.deadlines.firstIndex(where: { $0.id == d.id }) { self.data.deadlines[i] = new }
+        }
+    }
+
+    /// Bound by id, not by position, so a row that is being removed never points at a missing index.
+    func chapter(_ c: Chapter, in id: UUID) -> Binding<Chapter> {
+        Binding { self.data.deadlines.first { $0.id == id }?.chapters.first { $0.id == c.id } ?? c } set: { new in
+            self.edit(c.id, in: id) { $0 = new }
         }
     }
 
@@ -112,6 +140,23 @@ final class Store: ObservableObject {
     }
     func startStudy(now: Date = Date()) {
         timer.start(study: data.settings.batchMinutes, rest: data.settings.breakMinutes, now: now)
+    }
+    func pauseOrResume() {
+        let phase = timer.phase
+        tick() // if the time just ran out, finish the batch instead of freezing it at 00:00
+        guard timer.phase == phase else { return }
+        if timer.isRunning { timer.pause(now: Date()) } else {
+            var t = timer
+            let log = t.resume(now: Date())
+            timer = t
+            if let log { add(log) }
+        }
+    }
+    /// Drops the batch without logging it (v1's reset button).
+    func resetStudy() {
+        var t = timer
+        _ = t.stop(now: Date())
+        timer = t
     }
     func stopStudy() {
         var t = timer
@@ -136,7 +181,11 @@ final class Store: ObservableObject {
 
     // MARK: Import
     func replace(with new: PlannerData, reason: String) {
-        vault.backup(data, reason: reason)
+        guard vault.canSave ? vault.backup(data, reason: reason) : vault.setAside() else {
+            message = "تعذر حفظ نسخة من بياناتك الحالية، فلم يُستبدل شيء. تأكد من وجود مساحة في الجهاز."
+            return
+        }
         data = new
+        vault.save(new)
     }
 }

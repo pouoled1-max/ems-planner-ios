@@ -53,7 +53,7 @@ enum NotePlan {
 
     /// Weekly repeats, so they keep coming without opening the app (v1 sent each one once).
     static func lectures(_ list: [Lecture]) -> [Note] {
-        list.sorted { ($0.weekday, $0.startMinutes) < ($1.weekday, $1.startMinutes) }.prefix(25).map { l in
+        list.sorted { ($0.weekday, $0.startMinutes) < ($1.weekday, $1.startMinutes) }.prefix(35).map { l in
             var minute = l.startMinutes - 15, day = l.weekday
             if minute < 0 { minute += 1440; day = day == 1 ? 7 : day - 1 }
             return Note(id: "lec-\(l.id)", title: "محاضرة \(l.subject) بعد 15 دقيقة",
@@ -73,8 +73,11 @@ enum NotePlan {
         let title = "جدّد توقيع EMSPlanner"
         if expiry <= now {
             // Opened after the known date, so it was renewed but we were not told when.
+            // The next reminder time, today included. Always using tomorrow would push it back on every open.
+            let today = Cal.at(minuteOfDay: s.reminderMinute, on: now)
+            let next = today > now ? today : Cal.at(minuteOfDay: s.reminderMinute, on: Cal.adding(days: 1, to: now))
             return [Note(id: "renew-ask", title: title, body: "افتح SideStore واضغط Refresh، ثم أكّد التجديد هنا.",
-                         when: .at(Cal.at(minuteOfDay: s.reminderMinute, on: Cal.adding(days: 1, to: now))), renewal: true)]
+                         when: .at(next), renewal: true)]
         }
         let body = "ينتهي التوقيع \(Fmt.dayTime(expiry)). افتح SideStore واضغط Refresh."
         var times = [2, 1].map { Cal.at(minuteOfDay: s.reminderMinute, on: Cal.adding(days: -$0, to: expiry)) }

@@ -10,6 +10,18 @@ struct ScheduleView: View {
 
     var body: some View {
         NavigationStack {
+            TimelineView(.everyMinute) { _ in list }
+            .navigationTitle(page == 0 ? "جدول المحاضرات" : page == 1 ? "تقويم الجامعة" : "Apple Calendar")
+            .toolbar {
+                if page == 0 { Button { adding = true } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("محاضرة جديدة") }
+            }
+            .sheet(isPresented: $adding) { LectureEditor() }
+            .sheet(item: $editing) { LectureEditor($0) }
+            .task(id: page) { if page == 2, !store.isDemo { await sync.requestAndLoad() } }
+        }
+    }
+
+    private var list: some View {
             List {
                 Picker("العرض", selection: $page) {
                     Text("المحاضرات").tag(0)
@@ -23,13 +35,6 @@ struct ScheduleView: View {
                 }
             }
             .plannerList()
-            .navigationTitle(page == 0 ? "جدول المحاضرات" : page == 1 ? "تقويم الجامعة" : "Apple Calendar")
-            .toolbar {
-                if page == 0 { Button { adding = true } label: { Image(systemName: "plus.circle.fill") }.accessibilityLabel("محاضرة جديدة") }
-            }
-            .sheet(isPresented: $adding) { LectureEditor() }
-            .sheet(item: $editing) { LectureEditor($0) }
-        }
     }
 
     @ViewBuilder private var lectures: some View {
@@ -94,7 +99,6 @@ struct ScheduleView: View {
             }
         } footer: { Text("قراءة فقط. مواعيدك تبقى في Apple Calendar ولا يغيرها التطبيق.") }
         .listRowBackground(Theme.card)
-        .task { if !store.isDemo { await sync.requestAndLoad() } }
     }
 }
 
@@ -103,7 +107,7 @@ struct LectureRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(lecture.subject).font(.headline)
-            Text("\(lecture.weekdayName) — \(lecture.startText) إلى \(lecture.endText)\(lecture.room.isEmpty ? "" : " — قاعة \(lecture.room)")")
+            Text(Fmt.rtl("\(lecture.weekdayName)، \(lecture.startText) إلى \(lecture.endText)\(lecture.room.isEmpty ? "" : "، قاعة \(lecture.room)")"))
                 .font(.caption).foregroundStyle(Theme.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).accessibilityElement(children: .combine)

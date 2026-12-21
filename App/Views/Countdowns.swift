@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct CountdownCard: View {
-    @EnvironmentObject var store: Store
+    @Environment(\.dynamicTypeSize) private var size
     let deadline: Deadline
     var now: Date
     var big = false
@@ -10,26 +10,26 @@ struct CountdownCard: View {
         let progress = deadline.progress(at: now)
         Card(tint: deadline.priority == .high ? Theme.red : Theme.line) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                Adaptive(spacing: 6) {
                     Tag(text: deadline.kind.rawValue)
                     if deadline.priority == .high { Tag(text: "أولوية عالية", fill: Theme.amber, ink: .black) }
                     if pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(Theme.amber).accessibilityLabel("مثبت") }
-                    Spacer()
+                    if !size.isAccessibilitySize { Spacer() }
                     Text(Fmt.short.string(from: deadline.date)).foregroundStyle(Theme.dim)
                 }
-                Text(deadline.title).font(big ? .title2.bold() : .headline)
+                Text(Fmt.rtl(deadline.title)).font(big ? .title2.bold() : .headline)
                 if !deadline.detail.isEmpty { Text(deadline.detail).foregroundStyle(Theme.dim) }
                 Text(deadline.date > now ? "باقي \(Fmt.remaining(to: deadline.date, from: now))" : "وصل الموعد")
                     .font(big ? .title.bold() : .title3.bold()).foregroundStyle(Theme.green)
                     .monospacedDigit().minimumScaleFactor(0.6).lineLimit(2)
                 ProgressView(value: progress).tint(Theme.red)
                     .accessibilityLabel("الوقت المنقضي").accessibilityValue("\(Int(progress * 100)) بالمئة")
-                HStack {
+                Adaptive(spacing: 4) {
                     Text("من \(Fmt.short.string(from: deadline.effectiveStart))")
-                    Spacer()
+                    if !size.isAccessibilitySize { Spacer() }
                     if !deadline.chapters.isEmpty {
-                        Text("\(deadline.chapters.filter(\.isDone).count) من \(deadline.chapters.count) فصول")
-                        Spacer()
+                        Text("الفصول: \(deadline.chapters.filter(\.isDone).count) من \(deadline.chapters.count)")
+                        if !size.isAccessibilitySize { Spacer() }
                     }
                     Text("مضى \(Int(progress * 100))%")
                 }.font(.caption).foregroundStyle(Theme.dim)
@@ -60,7 +60,7 @@ struct DeadlinesView: View {
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                         .swipeActions(edge: .leading) {
-                            Button { store.togglePin(d) } label: { Label("تثبيت", systemImage: "pin") }.tint(.orange)
+                            Button { store.togglePin(d) } label: { Label(store.data.settings.pinnedID == d.id ? "إلغاء التثبيت" : "تثبيت", systemImage: "pin") }.tint(.orange)
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { store.delete(d) } label: { Label("حذف", systemImage: "trash") }.tint(.red)
@@ -75,7 +75,7 @@ struct DeadlinesView: View {
                             ForEach(past) { d in
                                 NavigationLink { DeadlineDetailView(deadline: d) } label: {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(d.title)
+                                        Text(Fmt.rtl(d.title))
                                         Text(Fmt.date.string(from: d.date)).font(.caption).foregroundStyle(Theme.dim)
                                     }
                                 }
@@ -181,7 +181,8 @@ struct DeadlineDetailView: View {
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Section {
                     LabeledContent("ذاكرت له") {
-                        Text(Fmt.duration(minutes: Stats.minutes(for: d, logs: store.data.logs))).foregroundStyle(Theme.green).bold()
+                        let m = Stats.minutes(for: d, logs: store.data.logs)
+                        Text(Fmt.duration(minutes: m)).foregroundStyle(Theme.green).bold().accessibilityLabel(Fmt.spoken(minutes: m))
                     }
                     Button { startTimer(d) } label: { Label("ابدأ دفعة مذاكرة", systemImage: "play.fill") }
                         .disabled(store.timer.phase != .idle)
@@ -217,17 +218,19 @@ struct DeadlineDetailView: View {
 
     @ViewBuilder private func chapters(_ d: Binding<Deadline>) -> some View {
         Section {
-            ForEach(d.chapters) { $ch in
+            ForEach(d.wrappedValue.chapters) { chapter in
+                let binding = store.chapter(chapter, in: d.wrappedValue.id)
+                let ch = binding.wrappedValue
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: ch.isDone ? "checkmark.circle.fill" : "book.closed").foregroundStyle(ch.isDone ? Theme.green : Theme.dim)
                             .accessibilityLabel(ch.isDone ? "مكتمل" : "غير مكتمل")
-                        TextField("اسم الفصل", text: $ch.title)
+                        TextField("اسم الفصل", text: binding.title)
                         Text("\(min(ch.doneDates.count, ch.batches))/\(ch.batches)").foregroundStyle(Theme.dim).monospacedDigit()
                             .accessibilityLabel("\(ch.doneDates.count) من \(ch.batches) دفعات")
                     }
                     HStack {
-                        Stepper("الدفعات", value: $ch.batches, in: max(1, ch.doneDates.count)...10).font(.caption).foregroundStyle(Theme.dim)
+                        Stepper("الدفعات", value: binding.batches, in: max(1, ch.doneDates.count)...10).font(.caption).foregroundStyle(Theme.dim)
                         if !ch.doneDates.isEmpty {
                             Button { store.undoBatch(ch.id, in: d.wrappedValue.id) } label: { Image(systemName: "arrow.uturn.backward") }
                                 .buttonStyle(.borderless).accessibilityLabel("تراجع عن آخر دفعة")
@@ -235,7 +238,10 @@ struct DeadlineDetailView: View {
                     }
                 }
             }
-            .onDelete { d.wrappedValue.chapters.remove(atOffsets: $0) }
+            .onDelete { idx in
+                let ids = Set(idx.map { d.wrappedValue.chapters[$0].id })
+                d.wrappedValue.chapters.removeAll { ids.contains($0.id) }
+            }
             Stepper("أضف \(Ar.chapters(newChapters))", value: $newChapters, in: 1...30)
             Button {
                 let n = d.wrappedValue.chapters.count
@@ -251,7 +257,7 @@ struct DeadlineDetailView: View {
         let s = store.data.settings
         Section {
             if plan.isTight {
-                Label("الوقت ضيق: فيه يوم يحتاج \(Ar.batches(plan.busiest)). قلل الدفعات أو ابدأ بالأهم.", systemImage: "exclamationmark.triangle.fill")
+                Label("الوقت ضيق: فيه يوم يحتاج \(Ar.batches(plan.busiest)). قلل الدفعات وابدأ بالأهم.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.amber)
             }
             if plan.totalLeft == 0 { Label("خلصت كل الفصول", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.green) }
@@ -261,19 +267,20 @@ struct DeadlineDetailView: View {
                     Adaptive {
                         Text(Cal.g.isDateInToday(day.date) ? "اليوم" : Fmt.weekday.string(from: day.date)).font(.subheadline.bold())
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(day.isReview ? "مراجعة شاملة"
-                             : "\(Ar.batches(day.batches.count)) · \(Fmt.duration(minutes: StudyPlan.minutes(batches: day.batches.count, batch: s.batchMinutes, rest: s.breakMinutes)))")
+                        let m = StudyPlan.minutes(batches: day.batches.count, batch: s.batchMinutes, rest: s.breakMinutes)
+                        Text(Fmt.rtl(day.isReview ? "مراجعة شاملة" : Ar.batches(day.batches.count) + " · " + Fmt.duration(minutes: m)))
+                            .accessibilityLabel(day.isReview ? "مراجعة شاملة" : Ar.batches(day.batches.count) + "، " + Fmt.spoken(minutes: m))
                             .font(.caption).foregroundStyle(Theme.green)
                     }
                     if Cal.g.isDateInToday(day.date) {
-                        ForEach(day.batches) { b in BatchRow(batch: b) { store.finish(b, in: d.wrappedValue.id); done += 1 } }
+                        ForEach(day.batches) { b in BatchRow(batch: b, enabled: plan.isNext(b)) { store.finish(b, in: d.wrappedValue.id); done += 1 } }
                     } else if !day.isReview {
                         Text(summary(day.batches)).font(.subheadline).foregroundStyle(Theme.dim)
                     }
                 }
             }
         } header: { Text("الخطة المقترحة") } footer: {
-            Text("كل دفعة \(Ar.minutes(s.batchMinutes))، وبعدها فاصل \(Ar.minutes(s.breakMinutes))، وفاصل \(StudyPlan.longBreak) دقيقة بعد كل 4 دفعات. الخطة تنحسب من جديد حسب المتبقي كل يوم.")
+            Text("كل دفعة \(Ar.minutes(s.batchMinutes))، وبعدها فاصل \(Ar.minutes(s.breakMinutes))، وفاصل \(Ar.minutes(max(s.breakMinutes, StudyPlan.longBreak))) بعد كل 4 دفعات. ويوم المراجعة يُلغى إذا صار الجدول ثقيلًا بدونه. الخطة تنحسب من جديد حسب المتبقي كل يوم.")
         }.listRowBackground(Theme.card)
     }
     private func summary(_ list: [PlanBatch]) -> String {

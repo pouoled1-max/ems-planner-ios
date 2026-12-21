@@ -23,7 +23,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let stale = await center.pendingNotificationRequests().map(\.identifier)
             .filter { !$0.hasPrefix("timer-") && !$0.hasPrefix("test-") && !wanted.contains($0) }
         center.removePendingNotificationRequests(withIdentifiers: stale)
-        for n in notes { await add(n) }
+        for n in notes {
+            if Task.isCancelled { return }
+            await add(n)
+        }
     }
 
     private func add(_ n: Note) async {
@@ -46,13 +49,17 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         try? await center.add(UNNotificationRequest(identifier: n.id, content: content, trigger: trigger))
     }
 
-    func syncTimer(_ t: StudyTimer) {
-        center.removePendingNotificationRequests(withIdentifiers: ["timer-study", "timer-rest"])
-        guard let end = t.endsAt else { return }
-        let restEnd = t.phase == .study ? end.addingTimeInterval(t.restLength) : end
-        Task {
+    @MainActor private var timerTask: Task<Void, Never>?
+    @MainActor func syncTimer(_ t: StudyTimer) {
+        let previous = timerTask
+        timerTask = Task {
+            await previous?.value // in order, so a quick pause cannot be overtaken by the start before it
+            center.removePendingNotificationRequests(withIdentifiers: ["timer-study", "timer-rest"])
+            guard let end = t.endsAt, end > Date() else { return }
+            let rest = t.nextRest(after: t.inRow + 1)
+            let restEnd = t.phase == .study ? end.addingTimeInterval(rest) : end
             if t.phase == .study {
-                await add(Note(id: "timer-study", title: "خلصت الدفعة", body: "خذ فاصل \(Ar.minutes(Int(t.restLength / 60))).", when: .at(end)))
+                await add(Note(id: "timer-study", title: "خلصت الدفعة", body: "خذ فاصل \(Ar.minutes(Int(rest / 60))).", when: .at(end)))
             }
             await add(Note(id: "timer-rest", title: "انتهى الفاصل", body: "ابدأ الدفعة الجاية متى ما كنت جاهز.", when: .at(restEnd)))
         }
@@ -61,11 +68,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         await add(Note(id: "test-1", title: "التنبيهات تعمل", body: DailyQuote.on(Date()), when: .at(Date().addingTimeInterval(5))))
     }
 
-    // Without this, iOS hides notifications while the app is open.
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+    // Completion-handler versions on purpose: UIKit expects the handler to be called on the main thread.
+    // Without the first one, iOS hides notifications while the app is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
     }
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if response.actionIdentifier == "RENEWED" { await MainActor.run { Store.shared.confirmRenewed() } }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let renewed = response.actionIdentifier == "RENEWED"
+        Task { @MainActor in
+            if renewed {
+                // iOS may suspend the app right after the handler, so finish rescheduling first.
+                Store.shared.confirmRenewed()
+                await Store.shared.reschedule()
+            }
+            completionHandler()
+        }
     }
 }

@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var status: UNAuthorizationStatus = .notDetermined
     @State private var pending = 0
+    @Environment(\.scenePhase) private var scene
+    private struct Refresh: Equatable { var settings: AppSettings; var scene: ScenePhase }
 
     var body: some View {
         NavigationStack {
@@ -29,7 +31,7 @@ struct SettingsView: View {
             .toggleStyle(SwitchToggleStyle(tint: Theme.onGreen))
             .plannerList().navigationTitle("الإعدادات").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } } }
-            .task(id: store.data.settings) {
+            .task(id: Refresh(settings: store.data.settings, scene: scene)) {
                 try? await Task.sleep(for: .seconds(1))
                 guard !store.isDemo else { return }
                 status = await Notifier.shared.status()
@@ -115,7 +117,7 @@ struct DataView: View {
         }
         .plannerList().navigationTitle("البيانات").navigationBarTitleDisplayMode(.inline)
         .task(id: store.data) {
-            exportURL = try? store.vault.exportFile(store.data)
+            exportURL = store.vault.canSave ? try? store.vault.exportFile(store.data) : nil
             backups = store.vault.backups()
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -133,7 +135,7 @@ struct DataView: View {
         error = nil
         do {
             let r = try store.vault.read(url)
-            candidateNote = "الملف فيه: \(r.data.deadlines.count) مواعيد، \(r.data.lectures.count) محاضرات، \(r.data.allCourses.count) مواد، \(r.data.logs.count) دفعات مذاكرة."
+            candidateNote = "المواعيد: \(r.data.deadlines.count)، المحاضرات: \(r.data.lectures.count)، المواد: \(r.data.allCourses.count)، دفعات المذاكرة: \(r.data.logs.count)."
             if r.dropped > 0 { candidateNote += " تعذرت قراءة عناصر عددها \(r.dropped)." }
             candidateReason = reason
             candidate = r.data

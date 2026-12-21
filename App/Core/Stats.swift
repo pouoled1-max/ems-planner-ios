@@ -99,8 +99,7 @@ struct GPA: Equatable {
     /// Everything in the app plus the GPA and hours earned before it.
     static func cumulative(_ data: PlannerData) -> GPA? {
         let now = of(data.allCourses)
-        let pg = data.settings.priorGPA ?? 0, ph = data.settings.priorHours ?? 0
-        guard ph > 0 else { return now }
+        guard let pg = data.settings.priorGPA, let ph = data.settings.priorHours, ph > 0, pg <= 5 else { return now }
         let h = (now?.hours ?? 0) + ph
         return GPA(value: ((now?.value ?? 0) * (now?.hours ?? 0) + pg * ph) / h, hours: h, missingHours: now?.missingHours ?? [])
     }
