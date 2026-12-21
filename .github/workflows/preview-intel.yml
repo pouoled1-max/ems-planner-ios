@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run
+        env:
+          BRANCH: ci-preview-intel
+          TOKEN: ${{ github.token }}
         run: |
           mkdir -p out; bash tools/preview.sh > out/log.txt 2>&1 || echo "FAILED" >> out/log.txt
           tail -c 6000 out/log.txt
-      - name: Publish to ci-preview-intel branch
-        if: always()
-        run: |
-          cd out && git init -q -b ci-preview-intel && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Preview of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" ci-preview-intel
+          BRANCH=ci-preview-intel; cd out && rm -rf .git && git init -q -b $BRANCH && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Preview $GITHUB_SHA done"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" $BRANCH
