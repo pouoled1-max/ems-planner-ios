@@ -1,0 +1,24 @@
+name: v2 preview
+on:
+  push:
+    branches: [v2]
+permissions:
+  contents: write
+concurrency:
+  group: preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        run: |
+          mkdir -p out; bash tools/preview.sh > out/log.txt 2>&1 || echo "FAILED" >> out/log.txt
+          tail -c 6000 out/log.txt
+      - name: Publish to ci-preview branch
+        if: always()
+        run: |
+          cd out && git init -q -b ci-preview && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Preview of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" ci-preview

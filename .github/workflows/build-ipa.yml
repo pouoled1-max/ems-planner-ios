@@ -4,24 +4,32 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild test -project EMSPlanner.xcodeproj -scheme EMSPlanner -destination "id=$(bash tools/simulator.sh)" \
+            -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E "error:|failed" test.log | sort -u | head -60; exit 1; }
+          grep -E "Executed|TEST" test.log | tail -3
+
   build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Unzip project if needed
-        run: |
-          if [ -f ems-planner-ios.zip ]; then unzip -o ems-planner-ios.zip -d extracted && cp -R extracted/ems-planner-ios/. . 2>/dev/null || cp -R extracted/. .; fi
-          ls -la
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
+      - name: Tools
+        run: brew install xcodegen ldid
       - name: Generate Xcode project
         run: xcodegen generate
-
       - name: Build unsigned app
         run: |
           xcodebuild \
@@ -31,20 +39,11 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=$((GITHUB_RUN_NUMBER + 100)) \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
       - name: Package IPA
-        run: |
-          APP_PATH=$(find build/Build/Products -name "EMSPlanner.app" -maxdepth 3 | head -1)
-          echo "App: $APP_PATH"
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -r EMSPlanner.ipa Payload
-          ls -lh EMSPlanner.ipa
-
+        run: bash tools/package-ipa.sh build/Build/Products/Release-iphoneos/EMSPlanner.app EMSPlanner.ipa
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
