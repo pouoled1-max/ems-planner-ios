@@ -46,7 +46,9 @@ struct DemoRoot: View {
         switch Demo.screen ?? "" {
         case "detail": NavigationStack { DeadlineDetailView(deadline: d) }
         case "plan":
-            NavigationStack { DeadlineDetailView(deadline: d) }.defaultScrollAnchor(.bottom)
+            NavigationStack { DeadlineDetailView(deadline: d) }.onAppear {
+                store.data.deadlines[0].chapters = [Chapter(title: "الفصل 1", batches: 10, doneDates: [Date()])]
+            }
         case "editor": DeadlineEditor(d)
         case "stats": NavigationStack { StatsView() }
         case "settings": SettingsView()

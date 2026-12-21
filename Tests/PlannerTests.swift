@@ -189,11 +189,11 @@ final class PlannerTests: XCTestCase {
         let courses = [Course(code: "A", hours: 3, finalLetter: .aPlus), Course(code: "B", hours: 2, items: [GradeItem(title: "", score: 16, outOf: 20)]),
                        Course(code: "C", items: [GradeItem(title: "", score: 9, outOf: 10)]), Course(code: "D", hours: 3)]
         let g = GPA.of(courses)!
-        XCTAssertEqual(g.value, (5 * 3 + 4 * 2) / 5, accuracy: 0.0001)
+        XCTAssertEqual(g.value, 4.6, accuracy: 0.0001)   // (5×3 + 4×2) / 5
         XCTAssertEqual(g.missingHours, ["C"])
         var d = PlannerData(); d.semesters = [Semester(name: "S", courses: courses)]
         d.settings.priorGPA = 4.8; d.settings.priorHours = 60
-        XCTAssertEqual(GPA.cumulative(d)!.value, (23 + 4.8 * 60) / 65, accuracy: 0.0001)
+        XCTAssertEqual(GPA.cumulative(d)!.value, 311.0 / 65.0, accuracy: 0.0001)   // (23 + 4.8×60) / 65
         let t = Course(code: "E", items: [GradeItem(title: "", score: 50, outOf: 60)]).target!
         XCTAssertEqual(t.letter, .a); XCTAssertEqual(t.needed, 40); XCTAssertEqual(t.left, 40)
     }
@@ -264,13 +264,18 @@ final class PlannerTests: XCTestCase {
         func lum(_ c: Color) -> Double {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
-            let l = [r, g, b].map { Double($0) }.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
-            return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+            func lin(_ v: CGFloat) -> Double {
+                let x = Double(v)
+                return x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+            }
+            let red: Double = 0.2126 * lin(r), green: Double = 0.7152 * lin(g), blue: Double = 0.0722 * lin(b)
+            return red + green + blue
         }
         for p in [WidgetPalette.light, .dark] {
             for c in [p.text, p.dim, p.green, p.red] {
                 let a = lum(c), b = lum(p.bg)
-                XCTAssertGreaterThan((max(a, b) + 0.05) / (min(a, b) + 0.05), 4.5)
+                let ratio: Double = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+                XCTAssertGreaterThan(ratio, 4.5)
             }
         }
     }

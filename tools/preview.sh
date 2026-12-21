@@ -35,7 +35,8 @@ APP=simbuild/Build/Products/Debug-iphonesimulator/EMSPlanner.app
 xcrun simctl bootstatus "$SIM" -b >/dev/null
 xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100
 xcrun simctl install "$SIM" "$APP"
-shoot() { xcrun simctl terminate "$SIM" sa.almalki.planner >/dev/null 2>&1; xcrun simctl launch "$SIM" sa.almalki.planner -screenshot "$1" >/dev/null; sleep 4; xcrun simctl io "$SIM" screenshot --type=jpeg "out/$2.jpg" >/dev/null 2>&1; echo "shot $2"; }
+shoot() { xcrun simctl terminate "$SIM" sa.almalki.planner >/dev/null 2>&1; xcrun simctl launch "$SIM" sa.almalki.planner -screenshot "$1" >/dev/null; sleep ${WAIT:-7}; xcrun simctl io "$SIM" screenshot --type=jpeg "out/$2.jpg" >/dev/null 2>&1; echo "shot $2"; }
+xcrun simctl launch "$SIM" sa.almalki.planner -screenshot detail >/dev/null; sleep 25
 for s in today countdown detail plan editor study timer stats schedule university grades course settings data widgets; do shoot $s $s; done
 publish shots1; xcrun simctl ui "$SIM" content_size accessibility-large
 for s in today countdown study stats grades; do shoot $s big-$s; done
