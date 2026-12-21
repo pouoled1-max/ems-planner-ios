@@ -17,7 +17,7 @@ struct ContentView: View {
             Button("حسنًا") {}
         } message: { Text(store.message ?? "") }
         .task {
-            guard !store.isDemo else { return }
+            guard !store.isDemo, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
             // Permission may arrive after the first scheduling pass, so schedule again.
             if await Notifier.shared.requestPermission() { store.begin() }
         }

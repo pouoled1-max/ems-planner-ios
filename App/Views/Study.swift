@@ -146,7 +146,7 @@ struct StatsView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(Stats.name(l, in: store.data))
-                            Text("\(Fmt.weekday.string(from: l.start))، \(Fmt.time.string(from: l.start))").font(.caption).foregroundStyle(Theme.dim)
+                            Text(Fmt.dayTime(l.start)).font(.caption).foregroundStyle(Theme.dim)
                         }
                         Spacer()
                         Text(Fmt.duration(minutes: l.minutes))

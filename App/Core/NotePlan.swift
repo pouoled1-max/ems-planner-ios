@@ -32,7 +32,7 @@ enum NotePlan {
         guard s.examReminders else { return [] }
         var out: [Note] = []
         for d in list where d.date > now {
-            let when = "\(Fmt.weekday.string(from: d.date))، \(Fmt.time.string(from: d.date))"
+            let when = Fmt.dayTime(d.date)
             let body = d.detail.isEmpty ? when : "\(when) — \(d.detail)"
             func add(_ key: String, _ title: String, _ date: Date) {
                 if date > now && date < d.date { out.append(Note(id: "dl-\(key)-\(d.id)", title: title, body: body, when: .at(date))) }
@@ -76,7 +76,7 @@ enum NotePlan {
             return [Note(id: "renew-ask", title: title, body: "افتح SideStore واضغط Refresh، ثم أكّد التجديد هنا.",
                          when: .at(Cal.at(minuteOfDay: s.reminderMinute, on: Cal.adding(days: 1, to: now))), renewal: true)]
         }
-        let body = "ينتهي التوقيع \(Fmt.weekday.string(from: expiry))، \(Fmt.time.string(from: expiry)). افتح SideStore واضغط Refresh."
+        let body = "ينتهي التوقيع \(Fmt.dayTime(expiry)). افتح SideStore واضغط Refresh."
         var times = [2, 1].map { Cal.at(minuteOfDay: s.reminderMinute, on: Cal.adding(days: -$0, to: expiry)) }
         times.append(expiry.addingTimeInterval(-3 * 3600))
         return times.enumerated().filter { $0.element > now && $0.element < expiry }

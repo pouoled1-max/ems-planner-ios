@@ -7,6 +7,7 @@ enum Theme {
     static let red = Color(red: 0.92, green: 0.1, blue: 0.16)       // fills, white text on top
     static let redText = Color(red: 1, green: 0.42, blue: 0.42)     // red text on black
     static let green = Color(red: 0.2, green: 0.95, blue: 0.45)
+    static let onGreen = Color(red: 0.1, green: 0.62, blue: 0.3)     // switch background, white knob stays visible
     static let amber = Color(red: 1, green: 0.78, blue: 0.2)
     static let dim = Color(white: 0.72)                             // secondary text, about 9:1 on the card
 }

@@ -82,7 +82,7 @@ struct ScheduleView: View {
                 ForEach(sync.events) { ev in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ev.title)
-                        Text(ev.allDay ? "\(Fmt.date.string(from: ev.start)) — طوال اليوم" : "\(Fmt.date.string(from: ev.start)) — \(Fmt.time.string(from: ev.start))")
+                        Text(ev.allDay ? Fmt.date.string(from: ev.start) + "، طوال اليوم" : Fmt.dateTime(ev.start))
                             .font(.caption).foregroundStyle(Theme.dim)
                     }.accessibilityElement(children: .combine)
                 }

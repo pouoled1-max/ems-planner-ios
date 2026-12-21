@@ -47,6 +47,11 @@ enum Fmt {
     static let dayLetter = make("en_US_POSIX", "EEEEE")
     static let stamp = make("en_US_POSIX", "yyyy-MM-dd-HHmmss")
 
+    /// "الخميس 24 ديسمبر، 1:00 م" as one right-to-left string. Built here, not inside Text("\(a)، \(b)"),
+    /// because Text isolates each part and then lays them out left to right.
+    static func dayTime(_ d: Date) -> String { "\u{200F}" + weekday.string(from: d) + "، " + time.string(from: d) }
+    static func dateTime(_ d: Date) -> String { "\u{200F}" + date.string(from: d) + "، " + time.string(from: d) }
+
     static func remainingEn(to date: Date, from now: Date) -> String {
         let s = Int(date.timeIntervalSince(now))
         if s <= 0 { return "now" }

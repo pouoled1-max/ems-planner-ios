@@ -11,7 +11,7 @@ struct GradesView: View {
                 Group {
                     Adaptive {
                         Tile(title: "معدل الفصل التقديري", value: text(GPA.of(current?.courses ?? [])))
-                        Tile(title: "التراكمي التقديري", value: text(GPA.cumulative(store.data)), color: Theme.amber)
+                        Tile(title: "التراكمي التقديري", value: hasHistory ? text(GPA.cumulative(store.data)) : "أدخل السابق", color: Theme.amber)
                     }
                     let missing = GPA.of(current?.courses ?? [])?.missingHours ?? []
                     if !missing.isEmpty {
@@ -50,6 +50,8 @@ struct GradesView: View {
             } message: { Text("يصير هو الفصل الحالي، والفصل السابق يبقى في السجل.") }
         }
     }
+    /// One semester alone is not a cumulative GPA, so ask for the earlier one instead of showing it.
+    private var hasHistory: Bool { (store.data.settings.priorHours ?? 0) > 0 || store.data.semesters.filter { GPA.of($0.courses) != nil }.count > 1 }
     private func text(_ g: GPA?) -> String {
         guard let g, g.hours > 0 else { return "—" }
         return String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), g.value)

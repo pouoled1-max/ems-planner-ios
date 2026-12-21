@@ -26,6 +26,7 @@ struct SettingsView: View {
                          : "ثبّت التطبيق من جديد من SideStore مع خيار Keep App Extensions. بياناتك تبقى.")
                 }.listRowBackground(Theme.card)
             }
+            .toggleStyle(SwitchToggleStyle(tint: Theme.onGreen))
             .plannerList().navigationTitle("الإعدادات").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم") { dismiss() } } }
             .task(id: store.data.settings) {
@@ -61,7 +62,7 @@ struct SettingsView: View {
             Toggle("تذكير تجديد التوقيع", isOn: $store.data.settings.renewalReminder)
             LabeledContent("ينتهي") {
                 if let e = store.expiry {
-                    Text(e > Date() ? "\(Fmt.weekday.string(from: e))، \(Fmt.time.string(from: e))" : "غير معروف، أكّد التجديد")
+                    Text(e > Date() ? Fmt.dayTime(e) : "غير معروف، أكّد التجديد")
                         .foregroundStyle(e > Date() ? Theme.green : Theme.amber)
                 } else { Text("أكّد أول تجديد").foregroundStyle(Theme.amber) }
             }
@@ -104,12 +105,12 @@ struct DataView: View {
                 ForEach(backups) { b in
                     Button { open(b.url, reason: "before-restore") } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(Fmt.date.string(from: b.date))، \(Fmt.time.string(from: b.date))")
+                            Text(Fmt.dateTime(b.date))
                             Text(name(b.reason)).font(.caption).foregroundStyle(Theme.dim)
                         }
                     }.buttonStyle(.plain).accessibilityHint("استرجاع هذه النسخة")
                 }
-            } header: { Text("النسخ الاحتياطية") } footer: { Text("نسخة يومية تلقائية لآخر 7 أيام استخدمت فيها التطبيق. تلقاها في تطبيق الملفات ← على الآيفون ← EMSPlanner ← Backups.") }
+            } header: { Text("النسخ الاحتياطية") } footer: { Text("نسخة يومية تلقائية لآخر 7 أيام استخدمت فيها التطبيق. تلقاها في تطبيق الملفات، على الآيفون، داخل مجلد EMSPlanner.") }
             .listRowBackground(Theme.card)
         }
         .plannerList().navigationTitle("البيانات").navigationBarTitleDisplayMode(.inline)

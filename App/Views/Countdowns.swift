@@ -255,7 +255,7 @@ struct DeadlineDetailView: View {
                     .foregroundStyle(Theme.amber)
             }
             if plan.totalLeft == 0 { Label("خلصت كل الفصول", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.green) }
-            Toggle("آخر يوم للمراجعة", isOn: d.reviewDay)
+            Toggle("آخر يوم للمراجعة", isOn: d.reviewDay).tint(Theme.onGreen)
             ForEach(plan.days.filter { !$0.batches.isEmpty || $0.isReview }) { day in
                 VStack(alignment: .leading, spacing: 6) {
                     Adaptive {
