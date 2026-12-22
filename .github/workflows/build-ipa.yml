@@ -2,6 +2,12 @@ name: Build unsigned IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Build machine. If the run stays queued, choose macos-15-intel.
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
   push:
     branches: [main]
   pull_request:
@@ -11,12 +17,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Tools
+        run: bash tools/setup.sh
       - name: Tests
         run: |
-          brew install xcodegen
           xcodegen generate
           xcodebuild test -project EMSPlanner.xcodeproj -scheme EMSPlanner -destination "id=$(bash tools/simulator.sh)" \
             -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { grep -E "error:|failed" test.log | sort -u | head -60; exit 1; }
@@ -24,11 +31,11 @@ jobs:
 
   build:
     needs: test   # no IPA if the data-safety tests fail
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: brew install xcodegen ldid
+        run: bash tools/setup.sh
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build unsigned app
