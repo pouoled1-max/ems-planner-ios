@@ -1,0 +1,60 @@
+/Users/runner/t/xcodegen/bin/xcodegen
+/Users/runner/t/xcodegen/bin/ldid
+Xcode 16.4
+Build version 16F6
+[1s] audit
+SIM 84580152-07FE-46A4-9F6A-F9B165C1FE69
+    iPhone 17 Pro (84580152-07FE-46A4-9F6A-F9B165C1FE69) (Shutdown) 
+SIM BUILD EXIT 0
+[68s] compiled
+[310s] booted
+TEST EXIT 0
+[565s] tests
+	 Executed 30 tests, with 0 failures (0 unexpected) in 33.385 (33.972) seconds
+	 Executed 30 tests, with 0 failures (0 unexpected) in 33.385 (33.983) seconds
+	 Executed 30 tests, with 0 failures (0 unexpected) in 33.385 (33.997) seconds
+** TEST EXECUTE SUCCEEDED **
+WIDGETFIT large 321x324: 4 rows, lecture false -> 6 quotes
+WIDGETFIT large 321x324: 4 rows, lecture true -> 25 quotes
+WIDGETFIT large 329x345: 4 rows, lecture true -> 31 quotes
+WIDGETFIT large 338x354: 4 rows, lecture true -> 31 quotes
+WIDGETFIT large 348x357: 4 rows, lecture true -> 31 quotes
+WIDGETFIT large 360x379: 4 rows, lecture true -> 31 quotes
+WIDGETFIT large 364x382: 4 rows, lecture true -> 31 quotes
+WIDGETFIT xLarge 321x324: 3 rows, lecture false -> 11 quotes
+WIDGETFIT xLarge 321x324: 4 rows, lecture false -> 20 quotes
+WIDGETFIT xLarge 329x345: 4 rows, lecture false -> 8 quotes
+WIDGETFIT xLarge 329x345: 4 rows, lecture true -> 23 quotes
+WIDGETFIT xLarge 338x354: 4 rows, lecture false -> 8 quotes
+WIDGETFIT xLarge 338x354: 4 rows, lecture true -> 23 quotes
+WIDGETFIT xLarge 348x357: 4 rows, lecture false -> 7 quotes
+WIDGETFIT xLarge 348x357: 4 rows, lecture true -> 24 quotes
+WIDGETFIT xLarge 360x379: 4 rows, lecture true -> 31 quotes
+WIDGETFIT xLarge 364x382: 4 rows, lecture true -> 31 quotes
+shot detail
+shot plan
+shot editor
+shot study
+shot timer
+shot stats
+shot schedule
+shot university
+shot grades
+shot course
+shot settings
+shot data
+shot widgets
+shot tinted
+shot countdown
+shot today
+shot big-study
+shot big-stats
+shot big-grades
+shot big-detail
+shot big-countdown
+shot big-today
+[915s] shots
+BUILD EXIT 0
+Payload/EMSPlanner.app: EMSPlanner, sa.almalki.planner, name EMSPlanner, 2.0 (106)
+Payload/EMSPlanner.app/PlugIns/EMSPlannerWidget.appex: EMSPlannerWidget, sa.almalki.planner.widget, name EMSPlanner, 2.0 (106)
+-rw-r--r--  1 runner  staff   1.9M Dec 22 00:07 out/EMSPlanner.ipa
